@@ -1,6 +1,6 @@
 import { GUEST_LANGS, type GuestLang } from "@/data/menu";
 import { translateRequest } from "@/lib/ai";
-import { cleanRequests } from "@/lib/ai-order";
+import { cleanRequests, hasAllergyNote } from "@/lib/ai-order";
 import { cleanNote, isValidTable, mentionsAllergy, validateItems } from "@/lib/order-rules";
 import { getOrderStore, toGuestView, type RequestNote } from "@/lib/order-store";
 
@@ -32,6 +32,10 @@ export async function POST(request: Request) {
   }
   // AI가 놓쳐도 알레르기 표시가 빠지지 않게 원문을 한 번 더 살핀다
   if (notes.some((n) => mentionsAllergy(`${n.original} ${n.ko}`))) allergy = true;
+  // 알레르기 표시는 있는데 내용이 하나도 없으면, 직원이 반드시 직접 묻도록 주문서에 적어 둔다
+  if (allergy && !hasAllergyNote(notes)) {
+    notes.unshift({ original: "", ko: "알레르기 있음 — 무엇에 대한 알레르기인지 손님께 직접 확인하세요" });
+  }
 
   const ticket = getOrderStore().submit({
     table: body.table,

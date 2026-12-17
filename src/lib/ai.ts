@@ -4,6 +4,10 @@ import { AI_RESULT_SCHEMA, buildInstructions, sanitizeAiResult, type ChatResult,
 import { CHAT_MODEL, getOpenAI } from "./openai";
 import type { CartItem } from "./order-rules";
 
+// 모든 OpenAI 호출에 store: false를 붙여 대화가 OpenAI 쪽에 저장되지 않게 한다.
+// (기본값은 저장. PRD 7번: 알레르기 같은 건강 정보가 담긴 대화 전체는 저장하지 않는다)
+const NO_STORE = { store: false } as const;
+
 /** 손님 채팅 한 번: 메뉴 파일 + AI 규칙과 함께 보내고, 결과를 서버 규칙으로 다시 거른다 */
 export async function askMenuAssistant(input: {
   screenLang: GuestLang;
@@ -16,6 +20,7 @@ export async function askMenuAssistant(input: {
     ? input.cart.map((c) => `${c.menuId} x${c.qty}`).join(", ")
     : "(비어 있음)";
   const response = await getOpenAI().responses.create({
+    ...NO_STORE,
     model: CHAT_MODEL,
     instructions: `${buildInstructions(input.screenLang, input.canOrder)}\n\n현재 손님 바구니: ${cartText}`,
     input: [...input.history, { role: "user", content: input.message }],
@@ -23,12 +28,19 @@ export async function askMenuAssistant(input: {
       format: { type: "json_schema", name: "menu_assistant_reply", strict: true, schema: AI_RESULT_SCHEMA },
     },
   });
-  return sanitizeAiResult(JSON.parse(response.output_text), {
+  const result = sanitizeAiResult(JSON.parse(response.output_text), {
     screenLang: input.screenLang,
     userMessage: input.message,
     cart: input.cart,
     canOrder: input.canOrder,
   });
+
+  // 한국어 번역이 빠진 요청 사항(예: AI가 놓친 알레르기 원문)은 여기서 번역해 채운다.
+  // 번역이 실패해도 원문은 그대로 남아 주문서에 전달된다.
+  result.requests = await Promise.all(
+    result.requests.map(async (q) => (q.ko ? q : { ...q, ko: (await translateRequest(q.original))?.ko ?? "" })),
+  );
+  return result;
 }
 
 const TRANSLATE_SCHEMA = {
@@ -38,13 +50,14 @@ const TRANSLATE_SCHEMA = {
   properties: { ko: { type: "string" }, allergy: { type: "boolean" } },
 } as const;
 
-/** 손님이 바구니 칸에 직접 쓴 요청 사항을 주방용 한국어로 번역한다. 실패하면 null(원문만 보여 줌). */
+/** 손님이 쓴 요청 사항을 주방용 한국어로 번역한다. 실패하면 null(원문만 보여 줌). */
 export async function translateRequest(original: string): Promise<{ ko: string; allergy: boolean } | null> {
   try {
     const response = await getOpenAI().responses.create({
+      ...NO_STORE,
       model: CHAT_MODEL,
       instructions:
-        "식당 손님이 쓴 조리 요청 사항을 주방 직원이 바로 알아볼 짧은 한국어로 번역한다. 뜻을 더하거나 빼지 않는다. 알레르기 언급이 있으면 allergy=true.",
+        "식당 손님이 쓴 조리 요청 사항을 주방 직원이 바로 알아볼 짧은 한국어로 번역한다. 뜻을 더하거나 빼지 않는다. 알레르기가 있으면 무엇에 대한 알레르기인지 꼭 남긴다(예: 새우 알레르기). 알레르기 언급이 있으면 allergy=true.",
       input: original,
       text: { format: { type: "json_schema", name: "request_translation", strict: true, schema: TRANSLATE_SCHEMA } },
     });

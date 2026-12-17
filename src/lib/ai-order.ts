@@ -78,7 +78,7 @@ export function buildInstructions(screenLang: GuestLang, canOrder: boolean): str
 - 메뉴 이름과 설명은 <메뉴>에 적힌 해당 언어 문구를 그대로 쓰고, 새로 번역하거나 바꾸지 않는다.
 - 답변은 3문장 이내로 짧게. 마크다운(**, #, 목록 기호) 없이 일반 문장으로.
 - 가격은 priceWon 값을 ₩ 원화 그대로(예: ₩15,000) 쓴다. 환율 계산이나 다른 통화는 쓰지 않는다.
-- 알레르기 이야기가 나오면(질문이든 주문이든) 관련 메뉴의 재료(ingredients, 해당 언어)를 알려 주고, 답변 끝에 정해진 "알레르기 문구"를 그대로 붙인다. allergy=true.
+- 알레르기 이야기가 나오면(질문이든 주문이든) 관련 메뉴의 재료(ingredients, 해당 언어)를 알려 주고, 답변 끝에 정해진 "알레르기 문구"를 그대로 붙인다. allergy=true. 그리고 그 알레르기를 requests에도 반드시 넣는다(ko 예: "새우 알레르기").
 - 이름·전화번호·국적 같은 개인정보는 절대 먼저 묻지 않는다.
 
 [주문 정리 규칙]
@@ -153,8 +153,12 @@ export function sanitizeAiResult(
     .filter((q) => q.original)
     .slice(0, MAX_REQUESTS);
 
-  const allergy =
-    r.allergy === true || mentionsAllergy(ctx.userMessage) || requests.some((q) => mentionsAllergy(q.original + q.ko));
+  const allergy = r.allergy === true || mentionsAllergy(ctx.userMessage) || hasAllergyNote(requests);
+  // AI가 알레르기 내용을 requests에 빠뜨리면 손님 원문을 그대로 넣는다.
+  // [알레르기] 표시만 붙고 "무엇에 대한" 알레르기인지 주방에 안 가는 일을 막는다. (ko는 ai.ts에서 번역해 채움)
+  if (allergy && !hasAllergyNote(requests) && ctx.userMessage.trim()) {
+    requests.push({ original: ctx.userMessage.trim().slice(0, MAX_NOTE_LENGTH), ko: "" });
+  }
 
   const extra: string[] = [];
   for (const rej of rejected) {
@@ -176,6 +180,11 @@ export function sanitizeAiResult(
     allergy,
     needsStaffCheck: r.needsStaffCheck === true,
   };
+}
+
+/** 요청 사항 중에 알레르기 내용이 들어 있는지 */
+export function hasAllergyNote(notes: RequestNote[]): boolean {
+  return notes.some((n) => mentionsAllergy(`${n.original} ${n.ko}`));
 }
 
 /** 손님 화면이 보낸 대화 기록 정리: 최근 것만, 길이 제한 */

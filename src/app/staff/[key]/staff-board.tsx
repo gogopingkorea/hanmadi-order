@@ -202,10 +202,12 @@ function TicketSlip({ t, muted, children }: { t: StaffTicketView; muted?: boolea
             {t.notes.map((n, i) => (
               <li key={i}>
                 {n.ko && <p className="text-lg font-semibold">{n.ko}</p>}
-                <p className={n.ko ? "text-sm text-coal/70" : "text-lg"}>
-                  {n.ko ? "원문: " : ""}
-                  {n.original}
-                </p>
+                {n.original && (
+                  <p className={n.ko ? "text-sm text-coal/70" : "text-lg"}>
+                    {n.ko ? "원문: " : ""}
+                    {n.original}
+                  </p>
+                )}
               </li>
             ))}
           </ul>

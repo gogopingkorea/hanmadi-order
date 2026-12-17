@@ -50,3 +50,22 @@ describe("AI 결과 다시 거르기", () => {
     expect(text).toContain(UI.en.askStaff);
   });
 });
+
+describe("알레르기 내용 누락 막기", () => {
+  it("AI가 알레르기를 requests에 빠뜨리면 손님 원문을 요청 사항으로 넣는다", () => {
+    const message = "エビアレルギーがあります。チゲの材料は？";
+    const r = sanitizeAiResult(
+      { ...base, reply: "エビが入っています。", replyLanguage: "ja", allergy: true, requests: [] },
+      { ...ctx, screenLang: "ja", userMessage: message },
+    );
+    expect(r.requests).toEqual([{ original: message, ko: "" }]);
+  });
+
+  it("AI가 알레르기 내용을 이미 넣었으면 중복해서 넣지 않는다", () => {
+    const r = sanitizeAiResult(
+      { ...base, allergy: true, requests: [{ original: "shrimp allergy", ko: "새우 알레르기" }] },
+      { ...ctx, userMessage: "I have a shrimp allergy" },
+    );
+    expect(r.requests).toHaveLength(1);
+  });
+});

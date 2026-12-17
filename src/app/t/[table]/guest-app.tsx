@@ -140,7 +140,7 @@ function OrderScreen({ table, lang, onLang }: { table: string; lang: GuestLang; 
       const key = next ? `${next.id}:${next.status}` : null;
       if (next?.status === "returned" && next.mine && prevStatus.current !== key) {
         setCart(Object.fromEntries(next.mine.items.map((i) => [i.menuId, i.qty])));
-        setRequests(next.mine.notes);
+        setRequests(next.mine.notes.filter((n) => n.original));
         setNote("");
         setAllergy(next.mine.allergy);
         setStaffCheck(next.mine.needsStaffCheck);
