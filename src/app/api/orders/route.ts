@@ -1,6 +1,8 @@
 import { GUEST_LANGS, type GuestLang } from "@/data/menu";
+import { translateRequest } from "@/lib/ai";
+import { cleanRequests } from "@/lib/ai-order";
 import { cleanNote, isValidTable, mentionsAllergy, validateItems } from "@/lib/order-rules";
-import { getOrderStore, toGuestView } from "@/lib/order-store";
+import { getOrderStore, toGuestView, type RequestNote } from "@/lib/order-store";
 
 // 손님이 "확인"을 눌러 주문을 보낸다. 서버가 규칙(메뉴 존재·품절·수량 1~20)으로 한 번 더 거른다.
 export async function POST(request: Request) {
@@ -19,9 +21,17 @@ export async function POST(request: Request) {
     return Response.json({ error: "담을 수 있는 메뉴가 없습니다.", rejected }, { status: 422 });
   }
 
-  const note = cleanNote(body.note);
-  // 7번(AI 연결) 전까지 한국어 번역은 비워 둔다. 직원 화면에는 원문이 그대로 보인다.
-  const notes = note ? [{ original: note, ko: "" }] : [];
+  // 요청 사항: 채팅에서 AI가 정리한 것(원문+한국어) + 바구니 칸에 직접 쓴 것(여기서 번역)
+  const notes: RequestNote[] = cleanRequests(body.requests);
+  let allergy = body.allergy === true;
+  const typed = cleanNote(body.note);
+  if (typed) {
+    const translated = await translateRequest(typed);
+    notes.push({ original: typed, ko: translated?.ko ?? "" });
+    if (translated?.allergy) allergy = true;
+  }
+  // AI가 놓쳐도 알레르기 표시가 빠지지 않게 원문을 한 번 더 살핀다
+  if (notes.some((n) => mentionsAllergy(`${n.original} ${n.ko}`))) allergy = true;
 
   const ticket = getOrderStore().submit({
     table: body.table,
@@ -29,8 +39,8 @@ export async function POST(request: Request) {
     lang,
     items: accepted,
     notes,
-    allergy: mentionsAllergy(note),
-    needsStaffCheck: false,
+    allergy,
+    needsStaffCheck: body.needsStaffCheck === true,
   });
   return Response.json({ ticket: toGuestView(ticket, clientId), rejected });
 }

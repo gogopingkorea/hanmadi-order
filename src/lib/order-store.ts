@@ -191,7 +191,7 @@ export type GuestTicketView = {
   status: TicketStatus;
   isAddition: boolean;
   /** 이 휴대폰이 보낸 주문 (없으면 null) */
-  mine: { items: CartItem[]; note: string } | null;
+  mine: { items: CartItem[]; notes: RequestNote[]; allergy: boolean; needsStaffCheck: boolean } | null;
 };
 
 export function toGuestView(t: Ticket, clientId: string): GuestTicketView {
@@ -200,6 +200,6 @@ export function toGuestView(t: Ticket, clientId: string): GuestTicketView {
     id: t.id,
     status: t.status,
     isAddition: t.isAddition,
-    mine: s ? { items: s.items, note: s.notes.map((n) => n.original).join("\n") } : null,
+    mine: s ? { items: s.items, notes: s.notes, allergy: s.allergy, needsStaffCheck: s.needsStaffCheck } : null,
   };
 }

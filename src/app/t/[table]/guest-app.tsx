@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { formatWon, GUEST_LANGS, MENU, type GuestLang, type MenuItem } from "@/data/menu";
 import { UI, type UiText } from "@/lib/i18n";
 import { MAX_QTY } from "@/lib/order-rules";
-import type { GuestTicketView } from "@/lib/order-store";
+import type { ChatResult } from "@/lib/ai-order";
+import type { GuestTicketView, RequestNote } from "@/lib/order-store";
 
 const POLL_MS = 2000;
 const LANG_KEY = "hanmadi-lang";
@@ -48,6 +49,9 @@ function getClientId(): string {
 }
 
 type Cart = Record<string, number>;
+
+/** 채팅 한 줄. 대화는 이 휴대폰 화면에만 있고 서버에 저장하지 않는다. */
+type ChatMessage = { role: "user" | "assistant"; content: string; added?: string; error?: boolean };
 
 // ───────── 화면 ─────────
 
@@ -115,6 +119,12 @@ function OrderScreen({ table, lang, onLang }: { table: string; lang: GuestLang; 
   const [slipOpen, setSlipOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // AI 채팅에서 정리된 요청 사항·표시
+  const [requests, setRequests] = useState<RequestNote[]>([]);
+  const [allergy, setAllergy] = useState(false);
+  const [staffCheck, setStaffCheck] = useState(false);
+  const [chat, setChat] = useState<ChatMessage[]>([]);
+  const [asking, setAsking] = useState(false);
   const prevStatus = useRef<string | null>(null);
 
   // 2초마다 내 테이블 주문 상태를 읽어 온다
@@ -130,7 +140,10 @@ function OrderScreen({ table, lang, onLang }: { table: string; lang: GuestLang; 
       const key = next ? `${next.id}:${next.status}` : null;
       if (next?.status === "returned" && next.mine && prevStatus.current !== key) {
         setCart(Object.fromEntries(next.mine.items.map((i) => [i.menuId, i.qty])));
-        setNote(next.mine.note);
+        setRequests(next.mine.notes);
+        setNote("");
+        setAllergy(next.mine.allergy);
+        setStaffCheck(next.mine.needsStaffCheck);
         setSlipOpen(true);
       }
       prevStatus.current = key;
@@ -182,14 +195,16 @@ function OrderScreen({ table, lang, onLang }: { table: string; lang: GuestLang; 
           lang,
           items: cartLines.map((l) => ({ menuId: l.menu.id, qty: l.qty })),
           note,
+          requests,
+          allergy,
+          needsStaffCheck: staffCheck,
         }),
       });
       if (!res.ok) throw new Error(String(res.status));
       const data: { ticket: GuestTicketView } = await res.json();
       prevStatus.current = `${data.ticket.id}:${data.ticket.status}`;
       setTicket(data.ticket);
-      setCart({});
-      setNote("");
+      clearOrder();
     } catch {
       setError(t.sendError);
     } finally {
@@ -197,10 +212,60 @@ function OrderScreen({ table, lang, onLang }: { table: string; lang: GuestLang; 
     }
   }
 
-  function orderMore() {
-    if (active) setDismissedId(active.id);
+  function clearOrder() {
     setCart({});
     setNote("");
+    setRequests([]);
+    setAllergy(false);
+    setStaffCheck(false);
+  }
+
+  // 채팅으로 질문하거나 주문을 말한다. AI가 정리한 메뉴는 바구니에 담기고, 요청 사항은 따로 모인다.
+  async function ask(message: string) {
+    const history = chat.filter((m) => !m.error).map(({ role, content }) => ({ role, content }));
+    setChat((c) => [...c, { role: "user", content: message }]);
+    setAsking(true);
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          lang,
+          message,
+          history,
+          cart: cartLines.map((l) => ({ menuId: l.menu.id, qty: l.qty })),
+          canOrder: !locked,
+        }),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      const data: ChatResult = await res.json();
+      if (data.add.length > 0) {
+        setCart((c) => {
+          const next = { ...c };
+          for (const a of data.add) next[a.menuId] = Math.min(MAX_QTY, (next[a.menuId] ?? 0) + a.qty);
+          return next;
+        });
+      }
+      if (data.requests.length > 0) {
+        setRequests((r) => [...r, ...data.requests.filter((q) => !r.some((x) => x.original === q.original))]);
+      }
+      if (data.allergy) setAllergy(true);
+      if (data.needsStaffCheck) setStaffCheck(true);
+      const added = data.add
+        .map((a) => `${MENU.find((m) => m.id === a.menuId)?.name[lang] ?? a.menuId} ×${a.qty}`)
+        .join(", ");
+      setChat((c) => [...c, { role: "assistant", content: data.reply, added: added ? t.added(added) : undefined }]);
+    } catch {
+      // AI가 응답하지 않으면 직원을 부르도록 안내하고, 메뉴와 버튼 주문은 그대로 쓸 수 있다 (PRD 4번)
+      setChat((c) => [...c, { role: "assistant", content: t.callStaff, error: true }]);
+    } finally {
+      setAsking(false);
+    }
+  }
+
+  function orderMore() {
+    if (active) setDismissedId(active.id);
+    clearOrder();
     setSlipOpen(false);
     fetch("/api/visits", {
       method: "POST",
@@ -233,6 +298,8 @@ function OrderScreen({ table, lang, onLang }: { table: string; lang: GuestLang; 
       </header>
 
       <main className="px-5">
+        <ChatPanel t={t} messages={chat} asking={asking} locked={locked} onAsk={ask} />
+
         <h1 className="sign border-b-2 border-coal pb-2 text-4xl">{t.menuTitle}</h1>
         <ul className="divide-y divide-dashed divide-ash">
           {MENU.map((m) => (
@@ -259,6 +326,9 @@ function OrderScreen({ table, lang, onLang }: { table: string; lang: GuestLang; 
         total={total}
         note={note}
         onNote={setNote}
+        requests={requests}
+        onRemoveRequest={(i) => setRequests((r) => r.filter((_, j) => j !== i))}
+        staffCheck={staffCheck}
         onChange={change}
         onSend={send}
         sending={sending}
@@ -267,6 +337,81 @@ function OrderScreen({ table, lang, onLang }: { table: string; lang: GuestLang; 
         lang={lang}
       />
     </div>
+  );
+}
+
+/** 채팅 창: 메뉴 질문과 말로 하는 주문 */
+function ChatPanel({
+  t,
+  messages,
+  asking,
+  locked,
+  onAsk,
+}: {
+  t: UiText;
+  messages: ChatMessage[];
+  asking: boolean;
+  locked: boolean;
+  onAsk: (message: string) => void;
+}) {
+  const [text, setText] = useState("");
+  const endRef = useRef<HTMLLIElement>(null);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [messages.length, asking]);
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const message = text.trim();
+    if (!message || asking) return;
+    setText("");
+    onAsk(message);
+  }
+
+  return (
+    <section className="mb-8" aria-label={t.chatTitle}>
+      <h2 className="mb-2 font-semibold">{t.chatTitle}</h2>
+      {messages.length > 0 && (
+        <ol className="mb-3 max-h-80 space-y-2 overflow-y-auto" aria-live="polite">
+          {messages.map((m, i) => (
+            <li key={i} className={m.role === "user" ? "flex justify-end" : ""}>
+              {m.role === "user" ? (
+                <p className="max-w-[85%] rounded-md bg-coal px-3 py-2 text-slip">{m.content}</p>
+              ) : (
+                <div
+                  className={`max-w-[92%] rounded-md px-3 py-2 ${m.error ? "border-2 border-ember bg-slip font-bold text-ember-dark" : "bg-slip"}`}
+                  role={m.error ? "alert" : undefined}
+                >
+                  <p className="leading-relaxed">{m.content}</p>
+                  {m.added && <p className="mt-1 text-sm font-semibold text-soju">{m.added}</p>}
+                </div>
+              )}
+            </li>
+          ))}
+          {asking && <li className="text-sm text-coal/60">{t.chatThinking}</li>}
+          <li ref={endRef} aria-hidden />
+        </ol>
+      )}
+      <form onSubmit={submit} className="flex gap-2">
+        <input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          maxLength={500}
+          placeholder={t.chatPlaceholder}
+          aria-label={t.chatPlaceholder}
+          className="h-12 min-w-0 flex-1 rounded-md border-2 border-coal/30 bg-white px-3 text-base focus:border-coal focus:outline-none"
+        />
+        <button
+          type="submit"
+          disabled={asking || !text.trim()}
+          className="h-12 shrink-0 rounded-md bg-coal px-4 font-bold text-slip disabled:opacity-40"
+        >
+          {t.chatSend}
+        </button>
+      </form>
+      {locked && <p className="mt-2 text-sm text-coal/70">{t.chatLocked}</p>}
+    </section>
   );
 }
 
@@ -412,6 +557,9 @@ function OrderSlip(props: {
   total: number;
   note: string;
   onNote: (v: string) => void;
+  requests: RequestNote[];
+  onRemoveRequest: (index: number) => void;
+  staffCheck: boolean;
   onChange: (menu: MenuItem, delta: number) => void;
   onSend: () => void;
   sending: boolean;
@@ -513,8 +661,29 @@ function OrderSlip(props: {
             </ul>
           )}
 
+          {props.staffCheck && (
+            <p className="mt-3 rounded-md bg-steel/70 px-3 py-2 text-sm">{t.staffCheck}</p>
+          )}
+
           <label className="mt-4 block">
             <span className="font-semibold">{t.requestLabel}</span>
+            {props.requests.length > 0 && (
+              <ul className="mt-1 space-y-1">
+                {props.requests.map((q, i) => (
+                  <li key={i} className="flex items-start justify-between gap-2 rounded-md bg-steel/60 px-3 py-1.5">
+                    <span>{q.original}</span>
+                    <button
+                      type="button"
+                      aria-label={t.removeRequest(q.original)}
+                      onClick={() => props.onRemoveRequest(i)}
+                      className="shrink-0 px-1 text-lg leading-none text-coal/60"
+                    >
+                      ×
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
             <textarea
               value={props.note}
               onChange={(e) => props.onNote(e.target.value)}

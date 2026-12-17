@@ -34,6 +34,14 @@ export type UiText = {
   callStaff: string;
   chatPlaceholder: string;
   chatSend: string;
+  chatTitle: string;
+  chatThinking: string;
+  chatLocked: string;
+  added: (list: string) => string;
+  allergyNotice: string;
+  askStaff: string;
+  removeRequest: (text: string) => string;
+  staffCheck: string;
 };
 
 export const UI: Record<GuestLang, UiText> = {
@@ -69,6 +77,14 @@ export const UI: Record<GuestLang, UiText> = {
     callStaff: "Please call a staff member.",
     chatPlaceholder: "Ask about the menu or tell us your order",
     chatSend: "Send",
+    chatTitle: "Ask about the menu, or type your order",
+    chatThinking: "Writing an answer…",
+    chatLocked: "You can still ask questions. To add dishes, wait until staff confirm your order, then tap “Order more”.",
+    added: (list) => `Added to your order: ${list}`,
+    allergyNotice: "For an exact check, please ask a staff member.",
+    askStaff: "Please ask a staff member.",
+    removeRequest: (text) => `Remove request: ${text}`,
+    staffCheck: "A staff member will check this part of your order with you.",
   },
   zh: {
     langName: "中文",
@@ -102,6 +118,14 @@ export const UI: Record<GuestLang, UiText> = {
     callStaff: "请呼叫店员。",
     chatPlaceholder: "询问菜单或告诉我们您要点什么",
     chatSend: "发送",
+    chatTitle: "询问菜单，或直接输入您要点的菜",
+    chatThinking: "正在回复…",
+    chatLocked: "您仍可以提问。如需加菜，请等店员确认后点击“加点”。",
+    added: (list) => `已加入点单：${list}`,
+    allergyNotice: "具体情况请向店员确认。",
+    askStaff: "请咨询店员。",
+    removeRequest: (text) => `删除要求：${text}`,
+    staffCheck: "这部分点单将由店员与您当面确认。",
   },
   ja: {
     langName: "日本語",
@@ -135,5 +159,13 @@ export const UI: Record<GuestLang, UiText> = {
     callStaff: "スタッフを呼んでください。",
     chatPlaceholder: "メニューの質問やご注文をどうぞ",
     chatSend: "送信",
+    chatTitle: "メニューの質問や、ご注文を入力してください",
+    chatThinking: "回答を作成中…",
+    chatLocked: "質問はこのままできます。料理を追加するには、スタッフの確認後に「追加で注文する」を押してください。",
+    added: (list) => `ご注文に追加しました：${list}`,
+    allergyNotice: "正確な確認はスタッフにお尋ねください。",
+    askStaff: "スタッフにお尋ねください。",
+    removeRequest: (text) => `要望を削除：${text}`,
+    staffCheck: "この部分の注文はスタッフが直接確認します。",
   },
 };
