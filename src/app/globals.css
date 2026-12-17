@@ -23,40 +23,31 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* 간판 글씨: 폭을 좁히고 굵게 */
-.sign {
-  font-variation-settings: "wdth" 72;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-  line-height: 1.05;
-}
+/* 직접 만든 클래스는 components 레이어에 둬서 Tailwind 유틸리티(fixed 등)가 덮어쓸 수 있게 한다 */
+@layer components {
+  /* 간판 글씨: 폭을 좁히고 굵게 */
+  .sign {
+    font-variation-settings: "wdth" 72;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    line-height: 1.05;
+  }
 
-/* 전표 위쪽 절취선(톱니 모양) */
-.slip-edge {
-  position: relative;
-  background: var(--color-slip);
-}
-.slip-edge::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: -7px;
-  height: 8px;
-  background: radial-gradient(circle at 6px 0, transparent 5px, var(--color-slip) 5.5px) repeat-x;
-  background-size: 12px 8px;
-}
-
-/* 연탄: 둥근 검은 덩어리에 구멍이 뚫린 모양 */
-.briquette {
-  border-radius: 9999px;
-  background:
-    radial-gradient(circle, #e8451e 0 38%, transparent 40%) 50% 50% / 22% 22% no-repeat,
-    radial-gradient(circle, #3a3633 0 34%, transparent 36%) 0 0 / 20% 20%,
-    #22201e;
-  box-shadow:
-    inset 0 -10px 24px rgb(0 0 0 / 0.45),
-    0 18px 40px -18px rgb(34 32 30 / 0.6);
+  /* 전표 위쪽 절취선(톱니 모양) */
+  .slip-edge {
+    position: relative;
+    background: var(--color-slip);
+  }
+  .slip-edge::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -7px;
+    height: 8px;
+    background: radial-gradient(circle at 6px 0, transparent 5px, var(--color-slip) 5.5px) repeat-x;
+    background-size: 12px 8px;
+  }
 }
 
 :focus-visible {
