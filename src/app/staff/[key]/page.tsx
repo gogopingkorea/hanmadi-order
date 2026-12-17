@@ -1,6 +1,8 @@
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { isStaffKey } from "@/lib/staff-auth";
+import { ipFromHeaders } from "@/lib/rate-limit";
+import { checkStaffAccess } from "@/lib/staff-auth";
 import StaffBoard from "./staff-board";
 
 export const metadata = { title: "주문서 — 한마디 오더", robots: { index: false } };
@@ -16,6 +18,7 @@ export default function StaffPage({ params }: PageProps<"/staff/[key]">) {
 
 async function StaffGate({ params }: { params: PageProps<"/staff/[key]">["params"] }) {
   const { key } = await params;
-  if (!isStaffKey(key)) notFound();
+  // 틀리거나(추측 시도 포함) 막힌 경우 모두 없는 주소처럼 보여 준다
+  if (checkStaffAccess(key, ipFromHeaders(await headers())) !== "ok") notFound();
   return <StaffBoard staffKey={key} />;
 }

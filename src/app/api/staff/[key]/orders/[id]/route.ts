@@ -1,10 +1,12 @@
 import { getOrderStore, toStaffView } from "@/lib/order-store";
-import { isStaffKey } from "@/lib/staff-auth";
+import { clientIp } from "@/lib/rate-limit";
+import { checkStaffAccess, staffDenied } from "@/lib/staff-auth";
 
 // 직원이 주문서를 "확정"(주방 전달됨), "되돌려 보내기", "주문서 닫기"(확정하지 않고 끝냄) 한다.
 export async function POST(request: Request, ctx: RouteContext<"/api/staff/[key]/orders/[id]">) {
   const { key, id } = await ctx.params;
-  if (!isStaffKey(key)) return Response.json({ error: "Not found" }, { status: 404 });
+  const access = checkStaffAccess(key, clientIp(request));
+  if (access !== "ok") return staffDenied(access);
 
   const body = await request.json().catch(() => null);
   const store = getOrderStore();
