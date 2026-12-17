@@ -1,69 +1,57 @@
-import Image from "next/image";
+import Link from "next/link";
+import Briquette from "./briquette";
+
+// 첫 화면: 앱 소개. 손님은 테이블 QR(/t/테이블번호)로 바로 들어오므로 이 화면을 거치지 않는다.
+// 직원 화면 주소에는 비밀 값이 들어 있으므로 여기에 링크를 두지 않는다.
+const STEPS = [
+  { who: "손님", what: "테이블 QR을 찍고 영어·중국어·일본어로 메뉴를 묻고 주문합니다." },
+  { who: "AI", what: "주문과 요청 사항을 한국어 주문서로 정리합니다. 알레르기는 맨 위에 표시합니다." },
+  { who: "직원", what: "주문서를 보고 손님과 한 번 더 확인한 뒤 확정하면 주방에 전달됩니다." },
+];
+
+const SCAN_QR = [
+  { lang: "en", text: "Dining with us? Scan the QR code on your table to order." },
+  { lang: "zh", text: "用餐的客人，请扫描餐桌上的二维码点餐。" },
+  { lang: "ja", text: "ご来店のお客様は、テーブルのQRコードを読み取ってご注文ください。" },
+];
 
 export default function Home() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <main className="mx-auto grid w-full max-w-5xl flex-1 content-center gap-10 px-6 py-10 md:grid-cols-2 md:items-center md:gap-14">
+      <div>
+        <Briquette className="mb-8 w-28" />
+        <p className="text-sm text-coal/70">완산벌연탄집</p>
+        <h1 className="sign mt-1 text-5xl sm:text-6xl">한마디 오더</h1>
+        <p className="mt-4 text-lg leading-relaxed break-keep">
+          외국인 손님은 자기 언어로 묻고 주문하고, 직원은 한국어 주문서만 보고 확정합니다.
+        </p>
+        <Link
+          href="/t/1"
+          className="mt-8 flex h-16 items-center justify-center rounded-md bg-coal px-6 text-xl font-bold text-slip hover:bg-ember-dark active:bg-ember"
+        >
+          손님 화면 열어 보기
+        </Link>
+        <p className="mt-3 text-sm text-coal/70">1번 테이블 화면이 열립니다. 직원 화면은 매장 전용 주소로만 들어갈 수 있습니다.</p>
+      </div>
+
+      <section className="slip-edge rounded-b-md px-6 pt-6 pb-6 shadow-[0_10px_24px_-16px_rgb(34_32_30/0.7)]">
+        <h2 className="text-xl font-bold">주문이 주방에 가기까지</h2>
+        <ol className="mt-4 divide-y divide-dashed divide-ash border-y-2 border-coal">
+          {STEPS.map((s) => (
+            <li key={s.who} className="flex gap-4 py-4">
+              <span className="sign w-14 shrink-0 text-2xl">{s.who}</span>
+              <span className="leading-relaxed break-keep">{s.what}</span>
+            </li>
+          ))}
+        </ol>
+        <div className="mt-5 space-y-1.5 text-sm text-coal/80">
+          {SCAN_QR.map((g) => (
+            <p key={g.lang} lang={g.lang}>
+              {g.text}
+            </p>
+          ))}
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+      </section>
+    </main>
   );
 }
