@@ -79,4 +79,5 @@
 - 남용 방지: 공개 서버 기능(채팅·주문)에 요청 횟수 제한(같은 IP 1분 30번, 매장 전체 채팅 1시간 600번)과 보관 개수 상한(주문서 500개, 주문서당 휴대폰 10대)을 둔다. 횟수 기록도 서버 메모리에 둔다.
   - AI 요금 상한: 모든 OpenAI 호출(채팅 답변·요청 사항 번역)을 부르기 직전에 세어, 매장 전체 1시간 1,200번을 넘으면 부르지 않는다(`src/lib/ai.ts`).
   - 직원 주소 보호: `STAFF_KEY`는 16자 이상(32자 이상 권장). 같은 IP에서 틀린 주소 10분 20번을 넘으면 10분 동안 그 IP를 막는다(맞는 주소도 막아 추측 성공 여부를 알 수 없게, `src/lib/staff-auth.ts`). `/staff`·`/api/staff`에는 Referrer-Policy: no-referrer, Cache-Control: no-store, X-Robots-Tag: noindex 헤더를 붙인다(`next.config.ts`).
+  - 보안 헤더(모든 경로, `next.config.ts`): Content-Security-Policy(`default-src 'self'`, `frame-ancestors 'none'`, Next.js 인라인 스크립트 때문에 `'unsafe-inline'` 허용, 개발 중에만 `'unsafe-eval'`), X-Frame-Options: DENY, X-Content-Type-Options: nosniff, Referrer-Policy: strict-origin-when-cross-origin(직원 경로는 no-referrer가 우선), Permissions-Policy(카메라·마이크·위치 끔). nonce 방식은 모든 페이지를 매번 새로 만들게 되어 쓰지 않고, `upgrade-insecure-requests`는 매장 와이파이(http) 휴대폰 시험을 깨뜨려 넣지 않는다(Vercel은 HSTS로 https 강제).
   - 한계: 횟수 기록이 서버 메모리라 Vercel에서 서버가 여러 개 뜨면 서버마다 따로 센다. 여러 서버가 함께 쓰는 한도는 주문 저장 방법을 정할 때 함께 정한다.
