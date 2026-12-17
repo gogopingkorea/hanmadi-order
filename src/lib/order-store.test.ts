@@ -73,3 +73,24 @@ describe("주문 보관함", () => {
     expect(store.list()).toHaveLength(0);
   });
 });
+
+describe("주문서 닫기", () => {
+  it("닫은 주문서에는 다음 손님 주문이 합쳐지지 않고 새 주문서가 생긴다", () => {
+    const left = store.submit(order("old-guest", "moksal", 3));
+    expect(store.close(left.id)?.status).toBe("closed");
+    const next = store.submit(order("new-guest", "samgyeopsal", 1));
+    expect(next.id).not.toBe(left.id);
+    expect(next.submissions.map((s) => s.clientId)).toEqual(["new-guest"]);
+  });
+
+  it("되돌린 주문서도 닫을 수 있고, 확정·닫힌 주문서는 다시 닫거나 확정할 수 없다", () => {
+    const t = store.submit(order("phone-a"));
+    store.sendBack(t.id);
+    expect(store.close(t.id)?.status).toBe("closed");
+    expect(store.close(t.id)).toBeNull();
+    expect(store.confirm(t.id)).toBeNull();
+    const c = store.submit(order("phone-a"));
+    store.confirm(c.id);
+    expect(store.close(c.id)).toBeNull();
+  });
+});

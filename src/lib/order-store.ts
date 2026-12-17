@@ -6,8 +6,11 @@ import type { CartItem } from "./order-rules";
 
 export const RETENTION_MS = 24 * 60 * 60 * 1000;
 
-/** pending: 손님 확인 후 직원 확인 대기 / returned: 직원이 되돌려 보냄 / confirmed: 직원 확정 = 주방 전달됨 */
-export type TicketStatus = "pending" | "returned" | "confirmed";
+/**
+ * pending: 손님 확인 후 직원 확인 대기 / returned: 직원이 되돌려 보냄 / confirmed: 직원 확정 = 주방 전달됨
+ * closed: 확정하지 않고 직원이 닫음(손님이 떠남 등). 주방에 가지 않고, 다음 주문은 새 주문서로 시작한다.
+ */
+export type TicketStatus = "pending" | "returned" | "confirmed" | "closed";
 
 /** 요청 사항: 손님 원문 + 한국어 번역 (번역이 없으면 ko는 빈 문자열) */
 export type RequestNote = { original: string; ko: string };
@@ -53,7 +56,7 @@ export function createOrderStore(now: () => number = Date.now) {
 
   function openTicket(table: string): Ticket | undefined {
     for (const t of tickets.values()) {
-      if (t.table === table && t.status !== "confirmed") return t;
+      if (t.table === table && (t.status === "pending" || t.status === "returned")) return t;
     }
     return undefined;
   }
@@ -115,6 +118,19 @@ export function createOrderStore(now: () => number = Date.now) {
       if (!t || t.status !== "pending") return null;
       t.status = "confirmed";
       t.confirmedAt = now();
+      t.updatedAt = now();
+      return t;
+    },
+
+    /**
+     * 직원 "주문서 닫기" → 확정하지 않고 끝낸다. 확인 대기·고치는 중인 주문서만 닫을 수 있다.
+     * 닫힌 주문서에는 더 합쳐지지 않으므로, 같은 테이블 다음 손님 주문이 섞이지 않는다.
+     */
+    close(id: string): Ticket | null {
+      purge();
+      const t = tickets.get(id);
+      if (!t || (t.status !== "pending" && t.status !== "returned")) return null;
+      t.status = "closed";
       t.updatedAt = now();
       return t;
     },

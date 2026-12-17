@@ -163,7 +163,8 @@ function OrderScreen({ table, lang, onLang }: { table: string; lang: GuestLang; 
   }, [poll]);
 
   // 내가 보낸 주문서가 진행 중이면 그 상태를 보여 준다
-  const active = ticket && ticket.mine && ticket.id !== dismissedId ? ticket : null;
+  // 직원이 닫은 주문서는 끝난 것으로 보고 새 주문을 받는다
+  const active = ticket && ticket.mine && ticket.status !== "closed" && ticket.id !== dismissedId ? ticket : null;
   const locked = active !== null && active.status !== "returned";
 
   const cartLines = MENU.filter((m) => (cart[m.id] ?? 0) > 0).map((m) => ({ menu: m, qty: cart[m.id] }));

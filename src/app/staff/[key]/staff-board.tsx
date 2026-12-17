@@ -46,7 +46,9 @@ export default function StaffBoard({ staffKey }: { staffKey: string }) {
     };
   }, [load]);
 
-  async function act(id: string, action: "confirm" | "return") {
+  async function act(id: string, action: "confirm" | "return" | "close") {
+    // 닫으면 주방에 가지 않으므로 한 번 더 묻는다
+    if (action === "close" && !window.confirm("이 주문서를 확정하지 않고 닫을까요? 주방에 전달되지 않습니다.")) return;
     setBusyId(id);
     try {
       await fetch(`/api/staff/${encodeURIComponent(staffKey)}/orders/${encodeURIComponent(id)}`, {
@@ -63,6 +65,7 @@ export default function StaffBoard({ staffKey }: { staffKey: string }) {
   const waiting = tickets?.filter((t) => t.status === "pending") ?? [];
   const returned = tickets?.filter((t) => t.status === "returned") ?? [];
   const sent = tickets?.filter((t) => t.status === "confirmed") ?? [];
+  const closed = tickets?.filter((t) => t.status === "closed") ?? [];
 
   return (
     <div className="mx-auto w-full max-w-6xl px-5 py-6 sm:px-8">
@@ -106,6 +109,7 @@ export default function StaffBoard({ staffKey }: { staffKey: string }) {
                     되돌려 보내기
                   </button>
                 </div>
+                <CloseButton disabled={busyId === t.id} onClick={() => act(t.id, "close")} />
               </TicketSlip>
             ))}
           </Section>
@@ -117,6 +121,7 @@ export default function StaffBoard({ staffKey }: { staffKey: string }) {
                   <p className="mt-4 rounded-md bg-steel px-3 py-2 text-sm">
                     되돌려 보냈습니다. 손님이 고쳐서 다시 보내면 확인 대기로 올라옵니다.
                   </p>
+                  <CloseButton disabled={busyId === t.id} onClick={() => act(t.id, "close")} />
                 </TicketSlip>
               ))}
             </Section>
@@ -136,9 +141,35 @@ export default function StaffBoard({ staffKey }: { staffKey: string }) {
               ))}
             </Section>
           )}
+
+          {closed.length > 0 && (
+            <Section title="닫은 주문서" count={closed.length}>
+              {closed.map((t) => (
+                <TicketSlip key={t.id} t={t} muted>
+                  <p className="mt-4 border-t border-dashed border-ash pt-3 font-semibold text-coal/70">
+                    확정하지 않고 닫음. 주방에 전달되지 않았습니다.
+                  </p>
+                </TicketSlip>
+              ))}
+            </Section>
+          )}
         </>
       )}
     </div>
+  );
+}
+
+/** 손님이 떠났거나 고치지 않을 때 확정하지 않고 끝내는 버튼 */
+function CloseButton({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className="mt-3 w-full py-2 text-sm font-semibold text-coal/70 underline underline-offset-4 hover:text-coal disabled:opacity-50"
+    >
+      주문서 닫기 (확정하지 않음)
+    </button>
   );
 }
 
