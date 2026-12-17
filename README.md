@@ -1,36 +1,56 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 한마디 오더
 
-## Getting Started
+완산벌연탄집에 오는 외국인 손님이 **자기 휴대폰으로 메뉴를 묻고 주문**하면, 직원은 **한국어 주문서만 보고 확정**하는 주문·소통 도우미입니다.
 
-First, run the development server:
+- 기획서: [PRD.md](PRD.md) — 문제, 목표(성공 기준), 기능, AI 규칙, 예외 처리, 범위·비범위, 보안
+- 구현 계획: [PLAN.md](PLAN.md) — 작업 순서 8단계와 성공 기준 시나리오 4개
+- 프로젝트 규칙: [CLAUDE.md](CLAUDE.md) — 검증 루프(검사 → 화면 확인 → 커밋)
+
+## 무엇을 하나요
+
+**손님 화면** `/t/테이블번호` (휴대폰, 앱 설치 없음)
+- 영어·중국어(간체)·일본어 중 언어 선택
+- 채팅으로 메뉴 질문 → AI가 가게 메뉴 정보로만 3문장 이내로 답합니다. 모르는 것은 "직원에게 문의해 주세요"
+- 말로 주문하면 바구니에 담기고, 맵기·알레르기 같은 요청 사항은 원문과 한국어 번역으로 정리됩니다
+- 손님이 확인하고 보내면 진행 상태(직원 확인 중 / 다시 고쳐 주세요 / 주방 전달됨)와 추가 주문
+
+**직원 화면** `/staff/비밀값` (한국어, 2초마다 새로 고침)
+- 테이블별 한국어 주문서: 맨 위 [알레르기]·[추가 주문]·[직원 확인 필요], 요청 사항 원문 + 한국어
+- 같은 테이블 휴대폰 여러 대의 주문을 한 장으로 합침
+- "확정"(주방 전달됨) · "되돌려 보내기"(손님이 고쳐서 다시 보냄) · "주문서 닫기"(확정하지 않음)
+- QR 접속부터 확정까지 걸린 시간 표시
+
+## 지키는 원칙
+
+- AI가 정리한 주문은 **직원이 확정해야** 주방에 갑니다.
+- AI가 담은 주문도 서버가 메뉴·품절·수량(1~20) 규칙으로 **한 번 더 검사**합니다.
+- 대화는 저장하지 않고(OpenAI에도 `store: false`), 주문 기록은 **24시간 뒤 삭제**합니다.
+- 이름·연락처 같은 개인정보를 묻거나 모으지 않습니다.
+- AI 키는 서버 코드에서만 쓰고, 요청 횟수·AI 호출 한도와 직원 주소 추측 차단을 둡니다.
+
+## 기술
+
+Next.js 16 (App Router) · OpenAI (`gpt-6.1-sol`) · server-only · vitest · Vercel
+
+## 직접 실행하기
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`.env`에 아래 값이 필요합니다(값은 저장소에 올리지 않습니다).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| 이름 | 용도 |
+|---|---|
+| `OPENAI_API_KEY` | AI 채팅·요청 사항 번역 |
+| `STAFF_KEY` | 직원 화면 비밀 주소 값(16자 이상, 32자 이상 무작위 권장) |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- 손님 화면: `http://localhost:3000/t/1`
+- 직원 화면: `http://localhost:3000/staff/<STAFF_KEY 값>`
+- 검사: `npm run lint`, `npm run build`, `npm test`
 
-## Learn More
+## 알고 있는 한계
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- 주문은 **서버 메모리**에 보관합니다. 서버가 다시 켜지면 사라질 수 있고, Vercel처럼 서버가 여러 개 뜨는 환경에서는 주문이 직원 화면에 보이지 않을 수 있습니다. 저장 방법은 다음 단계에서 정합니다(PLAN.md).
+- 결제, POS 연동, 로그인, 관리자 화면은 만들지 않습니다(PRD 6번 비범위). 메뉴는 `src/data/menu.ts` 파일을 직접 고쳐 관리합니다.
