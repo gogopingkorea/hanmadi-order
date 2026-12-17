@@ -1,26 +1,72 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/* 한마디 오더 색: 연탄구이집 식탁(스테인리스)·연탄·불씨·전표 종이·소주병·재 */
+@theme {
+  --color-steel: #dadddb;
+  --color-steel-dark: #c4c8c6;
+  --color-coal: #22201e;
+  --color-ember: #e8451e;
+  --color-ember-dark: #c23512;
+  --color-slip: #fffdf6;
+  --color-soju: #1f7a4d;
+  --color-ash: #a8a29a;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  /* Archivo(라틴) + 휴대폰 기본 한·중·일 글꼴 */
+  --font-sans: var(--font-archivo), "Apple SD Gothic Neo", "PingFang SC", "Hiragino Sans", "Noto Sans CJK KR",
+    "Noto Sans CJK SC", "Noto Sans CJK JP", "Malgun Gothic", "Microsoft YaHei", sans-serif;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-steel);
+  color: var(--color-coal);
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 간판 글씨: 폭을 좁히고 굵게 */
+.sign {
+  font-variation-settings: "wdth" 72;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.05;
+}
+
+/* 전표 위쪽 절취선(톱니 모양) */
+.slip-edge {
+  position: relative;
+  background: var(--color-slip);
+}
+.slip-edge::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -7px;
+  height: 8px;
+  background: radial-gradient(circle at 6px 0, transparent 5px, var(--color-slip) 5.5px) repeat-x;
+  background-size: 12px 8px;
+}
+
+/* 연탄: 둥근 검은 덩어리에 구멍이 뚫린 모양 */
+.briquette {
+  border-radius: 9999px;
+  background:
+    radial-gradient(circle, #e8451e 0 38%, transparent 40%) 50% 50% / 22% 22% no-repeat,
+    radial-gradient(circle, #3a3633 0 34%, transparent 36%) 0 0 / 20% 20%,
+    #22201e;
+  box-shadow:
+    inset 0 -10px 24px rgb(0 0 0 / 0.45),
+    0 18px 40px -18px rgb(34 32 30 / 0.6);
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-ember);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
 }
