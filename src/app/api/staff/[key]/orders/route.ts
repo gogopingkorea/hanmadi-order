@@ -1,5 +1,6 @@
 import { connection } from "next/server";
-import { getOrderStore, toStaffView } from "@/lib/order-store";
+import { getOrderStore } from "@/lib/order-db";
+import { toStaffView } from "@/lib/order-store";
 import { clientIp } from "@/lib/rate-limit";
 import { checkStaffAccess, staffDenied } from "@/lib/staff-auth";
 
@@ -9,5 +10,6 @@ export async function GET(request: Request, ctx: RouteContext<"/api/staff/[key]/
   const { key } = await ctx.params;
   const access = checkStaffAccess(key, clientIp(request));
   if (access !== "ok") return staffDenied(access);
-  return Response.json({ tickets: getOrderStore().list().map(toStaffView), now: Date.now() });
+  const tickets = await getOrderStore().list();
+  return Response.json({ tickets: tickets.map(toStaffView), now: Date.now() });
 }

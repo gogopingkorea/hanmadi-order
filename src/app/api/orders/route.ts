@@ -2,7 +2,8 @@ import { GUEST_LANGS, type GuestLang } from "@/data/menu";
 import { translateRequest } from "@/lib/ai";
 import { cleanRequests, hasAllergyNote } from "@/lib/ai-order";
 import { cleanNote, isValidTable, mentionsAllergy, validateItems } from "@/lib/order-rules";
-import { getOrderStore, StoreLimitError, toGuestView, type RequestNote } from "@/lib/order-store";
+import { getOrderStore } from "@/lib/order-db";
+import { StoreLimitError, toGuestView, type RequestNote } from "@/lib/order-store";
 import { allow, clientIp, LIMITS, TOO_MANY } from "@/lib/rate-limit";
 
 // 손님이 "확인"을 눌러 주문을 보낸다. 서버가 규칙(메뉴 존재·품절·수량 1~20)으로 한 번 더 거른다.
@@ -41,7 +42,7 @@ export async function POST(request: Request) {
 
   let ticket;
   try {
-    ticket = getOrderStore().submit({
+    ticket = await getOrderStore().submit({
       table: body.table,
       clientId,
       lang,

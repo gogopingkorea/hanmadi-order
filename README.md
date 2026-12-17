@@ -24,13 +24,13 @@
 
 - AI가 정리한 주문은 **직원이 확정해야** 주방에 갑니다.
 - AI가 담은 주문도 서버가 메뉴·품절·수량(1~20) 규칙으로 **한 번 더 검사**합니다.
-- 대화는 저장하지 않고(OpenAI에도 `store: false`), 주문 기록은 **24시간 뒤 삭제**합니다.
+- 대화는 저장하지 않고(OpenAI에도 `store: false`), 주문 기록은 **24시간 뒤 자동 삭제**합니다. 주문 기록은 서버만 읽고 쓸 수 있습니다.
 - 이름·연락처 같은 개인정보를 묻거나 모으지 않습니다.
 - AI 키는 서버 코드에서만 쓰고, 요청 횟수·AI 호출 한도와 직원 주소 추측 차단을 둡니다.
 
 ## 기술
 
-Next.js 16 (App Router) · OpenAI (`gpt-6.1-sol`) · server-only · vitest · Vercel
+Next.js 16 (App Router) · OpenAI (`gpt-6.1-sol`) · Supabase(주문 보관) · server-only · vitest · Vercel
 
 ## 직접 실행하기
 
@@ -45,6 +45,10 @@ npm run dev
 |---|---|
 | `OPENAI_API_KEY` | AI 채팅·요청 사항 번역 |
 | `STAFF_KEY` | 직원 화면 비밀 주소 값(16자 이상, 32자 이상 무작위 권장) |
+| `NEXT_PUBLIC_SUPABASE_URL` | 주문을 보관하는 Supabase 프로젝트 주소 |
+| `SUPABASE_SECRET_KEY` | 서버가 주문을 읽고 쓰는 비밀 키(화면 코드에 넣지 않음) |
+
+처음 한 번은 Supabase에 주문 테이블을 만들어야 합니다: `npx supabase link` 후 `npx supabase db push --remote` (`supabase/migrations/`)
 
 - 손님 화면: `http://localhost:3000/t/1`
 - 직원 화면: `http://localhost:3000/staff/<STAFF_KEY 값>`
@@ -52,5 +56,6 @@ npm run dev
 
 ## 알고 있는 한계
 
-- 주문은 **서버 메모리**에 보관합니다. 서버가 다시 켜지면 사라질 수 있고, Vercel처럼 서버가 여러 개 뜨는 환경에서는 주문이 직원 화면에 보이지 않을 수 있습니다. 저장 방법은 다음 단계에서 정합니다(PLAN.md).
+- Supabase 무료 요금제는 일주일쯤 쓰지 않으면 프로젝트가 일시 정지될 수 있습니다. 그러면 주문을 보낼 수 없으니 Supabase 대시보드에서 다시 켜야 합니다.
+- 요청 횟수 제한은 서버마다 따로 셉니다(서버 메모리).
 - 결제, POS 연동, 로그인, 관리자 화면은 만들지 않습니다(PRD 6번 비범위). 메뉴는 `src/data/menu.ts` 파일을 직접 고쳐 관리합니다.
