@@ -268,10 +268,11 @@ function OrderScreen({ table, lang, onLang }: { table: string; lang: GuestLang; 
     if (active) setDismissedId(active.id);
     clearOrder();
     setSlipOpen(false);
+    // 추가 주문의 시작 시각을 새로 기록한다
     fetch("/api/visits", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ table }),
+      body: JSON.stringify({ table, reset: true }),
     }).catch(() => {});
   }
 

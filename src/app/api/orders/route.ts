@@ -2,10 +2,12 @@ import { GUEST_LANGS, type GuestLang } from "@/data/menu";
 import { translateRequest } from "@/lib/ai";
 import { cleanRequests, hasAllergyNote } from "@/lib/ai-order";
 import { cleanNote, isValidTable, mentionsAllergy, validateItems } from "@/lib/order-rules";
-import { getOrderStore, toGuestView, type RequestNote } from "@/lib/order-store";
+import { getOrderStore, StoreLimitError, toGuestView, type RequestNote } from "@/lib/order-store";
+import { allow, clientIp, LIMITS, TOO_MANY } from "@/lib/rate-limit";
 
 // 손님이 "확인"을 눌러 주문을 보낸다. 서버가 규칙(메뉴 존재·품절·수량 1~20)으로 한 번 더 거른다.
 export async function POST(request: Request) {
+  if (!allow([`order:${clientIp(request)}`, LIMITS.orderPerIp])) return TOO_MANY();
   const body = await request.json().catch(() => null);
   if (!isValidTable(body?.table)) {
     return Response.json({ error: "테이블 번호가 올바르지 않습니다." }, { status: 400 });
@@ -37,14 +39,22 @@ export async function POST(request: Request) {
     notes.unshift({ original: "", ko: "알레르기 있음 — 무엇에 대한 알레르기인지 손님께 직접 확인하세요" });
   }
 
-  const ticket = getOrderStore().submit({
-    table: body.table,
-    clientId,
-    lang,
-    items: accepted,
-    notes,
-    allergy,
-    needsStaffCheck: body.needsStaffCheck === true,
-  });
+  let ticket;
+  try {
+    ticket = getOrderStore().submit({
+      table: body.table,
+      clientId,
+      lang,
+      items: accepted,
+      notes,
+      allergy,
+      needsStaffCheck: body.needsStaffCheck === true,
+    });
+  } catch (error) {
+    if (error instanceof StoreLimitError) {
+      return Response.json({ error: error.message }, { status: 503 });
+    }
+    throw error;
+  }
   return Response.json({ ticket: toGuestView(ticket, clientId), rejected });
 }

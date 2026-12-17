@@ -2,9 +2,17 @@
 // 대화 전체는 저장하지 않고, 조리에 필요한 주문·요청 사항만 남긴다. 24시간이 지나면 지운다. (PRD 7번)
 import type { GuestLang } from "@/data/menu";
 import { findMenu } from "@/data/menu";
-import type { CartItem } from "./order-rules";
+import { mentionsAllergy, type CartItem } from "./order-rules";
 
 export const RETENTION_MS = 24 * 60 * 60 * 1000;
+/** 화면만 열고 주문하지 않은 첫 접속 시각은 2시간 뒤 버린다(다음 손님 시간에 섞이지 않게) */
+export const VISIT_TTL_MS = 2 * 60 * 60 * 1000;
+/** 메모리가 끝없이 늘지 않게 하는 상한 */
+export const MAX_TICKETS = 500;
+export const MAX_PHONES_PER_TICKET = 10;
+
+/** 보관함 상한에 걸려 주문을 받을 수 없을 때 */
+export class StoreLimitError extends Error {}
 
 /**
  * pending: 손님 확인 후 직원 확인 대기 / returned: 직원이 되돌려 보냄 / confirmed: 직원 확정 = 주방 전달됨
@@ -24,6 +32,8 @@ export type Submission = {
   allergy: boolean;
   needsStaffCheck: boolean;
   submittedAt: number;
+  /** 직원이 되돌려 보낸 뒤 이 휴대폰이 아직 고쳐 보내지 않음 */
+  awaitingFix: boolean;
 };
 
 /** 테이블별 주문서. 확정 전인 같은 테이블 주문은 하나의 주문서로 합친다. */
@@ -35,12 +45,16 @@ export type Ticket = {
   submissions: Submission[];
   createdAt: number;
   updatedAt: number;
+  /** 바뀔 때마다 1씩 오른다. 직원이 본 내용 그대로 확정하는지 확인하는 데 쓴다 */
+  version: number;
   /** QR로 처음 들어온 시각 (추가 주문은 "추가 주문"을 누른 시각) */
   firstVisitAt: number;
   confirmedAt: number | null;
 };
 
-export type SubmitInput = Omit<Submission, "submittedAt"> & { table: string };
+export type SubmitInput = Omit<Submission, "submittedAt" | "awaitingFix"> & { table: string };
+
+const noteKey = (n: RequestNote) => `${n.original}\u0000${n.ko}`;
 
 export function createOrderStore(now: () => number = Date.now) {
   const tickets = new Map<string, Ticket>();
@@ -51,7 +65,13 @@ export function createOrderStore(now: () => number = Date.now) {
   function purge() {
     const limit = now() - RETENTION_MS;
     for (const [id, t] of tickets) if (t.createdAt < limit) tickets.delete(id);
-    for (const [table, at] of visits) if (at < limit) visits.delete(table);
+    const visitLimit = now() - VISIT_TTL_MS;
+    for (const [table, at] of visits) if (at < visitLimit) visits.delete(table);
+  }
+
+  function touch(t: Ticket) {
+    t.updatedAt = now();
+    t.version += 1;
   }
 
   function openTicket(table: string): Ticket | undefined {
@@ -62,27 +82,54 @@ export function createOrderStore(now: () => number = Date.now) {
   }
 
   return {
-    /** 손님 화면이 열릴 때(또는 "추가 주문"을 누를 때) 호출. 이미 기록된 시각이 있으면 그대로 둔다. */
-    recordVisit(table: string) {
+    /**
+     * 손님 화면이 열릴 때 호출. 이미 기록된 시각이 있으면 그대로 둔다.
+     * "추가 주문"을 누를 때는 reset=true로 새 시각을 기록한다(추가 주문의 시작 시각).
+     */
+    recordVisit(table: string, reset = false) {
       purge();
-      if (!visits.has(table)) visits.set(table, now());
+      if (reset || !visits.has(table)) visits.set(table, now());
     },
 
     /** 손님이 "확인"을 눌러 주문을 보냄 */
     submit(input: SubmitInput): Ticket {
       purge();
       const { table, ...rest } = input;
-      const submission: Submission = { ...rest, submittedAt: now() };
       const open = openTicket(table);
+      const earlier = [...tickets.values()].filter((t) => t.table === table && t !== open);
+      const mineEarlier = earlier.flatMap((t) => t.submissions.filter((s) => s.clientId === input.clientId));
+
+      // 같은 휴대폰이 앞서 알레르기를 말했으면, 추가 주문에도 [알레르기]와 그 내용을 이어 붙인다
+      let { notes, allergy } = rest;
+      const priorAllergyNotes = mineEarlier
+        .filter((s) => s.allergy)
+        .flatMap((s) => s.notes.filter((n) => mentionsAllergy(`${n.original} ${n.ko}`)));
+      if (mineEarlier.some((s) => s.allergy)) {
+        allergy = true;
+        const seen = new Set(notes.map(noteKey));
+        const carried = priorAllergyNotes.filter((n) => !seen.has(noteKey(n)) && seen.add(noteKey(n)));
+        notes = [...carried, ...notes];
+      }
+      const submission: Submission = { ...rest, notes, allergy, submittedAt: now(), awaitingFix: false };
+
       if (open) {
-        // 같은 휴대폰이 다시 보내면 그 휴대폰의 주문을 새 내용으로 바꾼다(되돌림 후 수정 포함).
         const others = open.submissions.filter((s) => s.clientId !== input.clientId);
+        if (others.length >= MAX_PHONES_PER_TICKET) throw new StoreLimitError("한 주문서에 휴대폰이 너무 많습니다.");
+        // 같은 휴대폰이 다시 보내면 그 휴대폰의 주문을 새 내용으로 바꾼다(되돌림 후 수정 포함).
+        // 다른 휴대폰의 "고치는 중" 표시는 그대로 두어, 그 휴대폰도 고칠 기회를 잃지 않게 한다.
         open.submissions = [...others, submission];
         open.status = "pending";
-        open.updatedAt = now();
+        touch(open);
+        // 이 테이블에 남은 첫 접속 시각은 이미 이 주문서에 쓰인 것으로 보고 지운다
+        visits.delete(table);
         return open;
       }
-      const hadConfirmed = [...tickets.values()].some((t) => t.table === table && t.status === "confirmed");
+      if (tickets.size >= MAX_TICKETS) throw new StoreLimitError("보관 중인 주문서가 너무 많습니다.");
+      // 추가 주문: 이 휴대폰이 같은 테이블에서 이미 확정받은 적이 있을 때만.
+      // (테이블 기준으로 보면 다음 손님 무리의 첫 주문까지 "추가 주문"이 되어 버린다)
+      const hadConfirmed = earlier.some(
+        (t) => t.status === "confirmed" && t.submissions.some((s) => s.clientId === input.clientId),
+      );
       const ticket: Ticket = {
         id: `${now().toString(36)}-${(++seq).toString(36)}`,
         table,
@@ -91,6 +138,7 @@ export function createOrderStore(now: () => number = Date.now) {
         submissions: [submission],
         createdAt: now(),
         updatedAt: now(),
+        version: 1,
         firstVisitAt: visits.get(table) ?? now(),
         confirmedAt: null,
       };
@@ -103,6 +151,11 @@ export function createOrderStore(now: () => number = Date.now) {
     list(): Ticket[] {
       purge();
       return [...tickets.values()].sort((a, b) => b.createdAt - a.createdAt);
+    },
+
+    get(id: string): Ticket | undefined {
+      purge();
+      return tickets.get(id);
     },
 
     /** 손님 화면용: 이 테이블의 가장 최근 주문서 */
@@ -118,7 +171,8 @@ export function createOrderStore(now: () => number = Date.now) {
       if (!t || t.status !== "pending") return null;
       t.status = "confirmed";
       t.confirmedAt = now();
-      t.updatedAt = now();
+      for (const s of t.submissions) s.awaitingFix = false;
+      touch(t);
       return t;
     },
 
@@ -131,7 +185,8 @@ export function createOrderStore(now: () => number = Date.now) {
       const t = tickets.get(id);
       if (!t || (t.status !== "pending" && t.status !== "returned")) return null;
       t.status = "closed";
-      t.updatedAt = now();
+      for (const s of t.submissions) s.awaitingFix = false;
+      touch(t);
       return t;
     },
 
@@ -141,7 +196,9 @@ export function createOrderStore(now: () => number = Date.now) {
       const t = tickets.get(id);
       if (!t || t.status !== "pending") return null;
       t.status = "returned";
-      t.updatedAt = now();
+      // 휴대폰마다 "고치는 중" 표시. 각 휴대폰이 다시 보내면 그 휴대폰 표시만 풀린다.
+      for (const s of t.submissions) s.awaitingFix = true;
+      touch(t);
       return t;
     },
   };
@@ -170,8 +227,11 @@ export type StaffTicketView = {
   total: number;
   notes: RequestNote[];
   phoneCount: number;
+  /** 되돌려 보낸 뒤 아직 고쳐 보내지 않은 휴대폰 수 */
+  awaitingFixCount: number;
   createdAt: number;
   updatedAt: number;
+  version: number;
   /** QR 접속부터 확정까지 걸린 시간(ms). 확정 전이면 null */
   elapsedMs: number | null;
 };
@@ -196,8 +256,10 @@ export function toStaffView(t: Ticket): StaffTicketView {
     total: items.reduce((sum, it) => sum + it.price * it.qty, 0),
     notes: t.submissions.flatMap((s) => s.notes),
     phoneCount: t.submissions.length,
+    awaitingFixCount: t.submissions.filter((s) => s.awaitingFix).length,
     createdAt: t.createdAt,
     updatedAt: t.updatedAt,
+    version: t.version,
     elapsedMs: t.confirmedAt === null ? null : t.confirmedAt - t.firstVisitAt,
   };
 }
@@ -214,7 +276,8 @@ export function toGuestView(t: Ticket, clientId: string): GuestTicketView {
   const s = t.submissions.find((x) => x.clientId === clientId);
   return {
     id: t.id,
-    status: t.status,
+    // 다른 휴대폰이 먼저 고쳐 보내 주문서가 "확인 대기"가 되어도, 이 휴대폰이 아직 안 고쳤으면 "고치는 중"으로 보여 준다
+    status: s?.awaitingFix ? "returned" : t.status,
     isAddition: t.isAddition,
     mine: s ? { items: s.items, notes: s.notes, allergy: s.allergy, needsStaffCheck: s.needsStaffCheck } : null,
   };

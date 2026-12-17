@@ -23,6 +23,8 @@ export default function StaffBoard({ staffKey }: { staffKey: string }) {
   const [tickets, setTickets] = useState<StaffTicketView[] | null>(null);
   const [offline, setOffline] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  /** 주문서별 안내(확정 실패 등) */
+  const [notice, setNotice] = useState<{ id: string; text: string } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -46,17 +48,25 @@ export default function StaffBoard({ staffKey }: { staffKey: string }) {
     };
   }, [load]);
 
-  async function act(id: string, action: "confirm" | "return" | "close") {
+  async function act(id: string, action: "confirm" | "return" | "close", version?: number) {
     // 닫으면 주방에 가지 않으므로 한 번 더 묻는다
     if (action === "close" && !window.confirm("이 주문서를 확정하지 않고 닫을까요? 주방에 전달되지 않습니다.")) return;
     setBusyId(id);
+    setNotice(null);
     try {
-      await fetch(`/api/staff/${encodeURIComponent(staffKey)}/orders/${encodeURIComponent(id)}`, {
+      const res = await fetch(`/api/staff/${encodeURIComponent(staffKey)}/orders/${encodeURIComponent(id)}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action }),
+        // 확정할 때는 직원이 보고 있는 주문서 버전을 함께 보낸다
+        body: JSON.stringify({ action, version }),
       });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        setNotice({ id, text: data?.error ?? "처리하지 못했습니다. 다시 시도하세요." });
+      }
       await load();
+    } catch {
+      setNotice({ id, text: "서버와 연결이 끊겨 처리하지 못했습니다. 인터넷을 확인하세요." });
     } finally {
       setBusyId(null);
     }
@@ -91,11 +101,21 @@ export default function StaffBoard({ staffKey }: { staffKey: string }) {
           <Section title="확인 대기" count={waiting.length}>
             {waiting.map((t) => (
               <TicketSlip key={t.id} t={t}>
+                {t.awaitingFixCount > 0 && (
+                  <p className="mt-4 rounded-md border-2 border-ember px-3 py-2 text-sm font-semibold">
+                    휴대폰 {t.awaitingFixCount}대가 아직 고쳐 보내지 않았습니다. 그 몫은 되돌리기 전 주문 그대로입니다.
+                  </p>
+                )}
+                {notice?.id === t.id && (
+                  <p role="alert" className="mt-4 rounded-md bg-ember px-3 py-2 text-sm font-semibold text-white">
+                    {notice.text}
+                  </p>
+                )}
                 <div className="mt-4 grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     disabled={busyId === t.id}
-                    onClick={() => act(t.id, "confirm")}
+                    onClick={() => act(t.id, "confirm", t.version)}
                     className="h-14 rounded-md bg-soju text-lg font-bold text-white hover:brightness-110 disabled:opacity-50"
                   >
                     확정
